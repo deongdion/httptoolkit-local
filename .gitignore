@@ -7,3 +7,7 @@ appveyor-tools/
 .playwright/
 httptoolkit-server.tar.gz
 httptoolkit-cli
+ui-dist/
+ui-src/
+server-src/
+server-tarballs/

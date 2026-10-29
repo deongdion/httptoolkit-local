@@ -4,7 +4,7 @@
   "version": "1.27.4",
   "homepage": "https://httptoolkit.com",
   "private": true,
-  "description": "HTTP(S) debugging, development & testing tool",
+  "description": "HTTP(S) debugging, development & testing tool (local-only build: no accounts, no subscriptions, no remote servers)",
   "type": "module",
   "main": "build/index.js",
   "scripts": {
@@ -45,6 +45,7 @@
       "!appveyor-tools"
     ],
     "extraResources": [
+      "ui-dist/**/*",
       "httptoolkit-server/**/*",
       "httptoolkit-ctl{,.*}",
       "httptoolkit-mcp{,.*}"
@@ -142,8 +143,6 @@
   },
   "dependencies": {
     "@httptoolkit/util": "^0.1.8",
-    "@sentry/electron": "7.16.0",
-    "@sentry/node-core": "10.67.0",
     "electron-window-state": "^5.0.3",
     "get-port": "^7.2.0",
     "os-proxy-config": "^1.1.1",

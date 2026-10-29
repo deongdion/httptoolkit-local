@@ -1,11 +1,5 @@
 name: CI
-on:
-  push:
-      branches-ignore:
-        - 'dependabot/**'
-      tags:
-        - '**'
-  pull_request:
+on: workflow_dispatch
 jobs:
   build:
     name: Build & test

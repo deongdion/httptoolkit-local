@@ -1,0 +1,188 @@
+name: Build local-only
+
+# Builds a fully local, self-contained HTTP Toolkit desktop app:
+#  - UI bundled into the app & served from a local server (no app.httptoolkit.tech)
+#  - Server built from source with local-only patches (no self-update, no Sentry)
+#  - All Pro features unlocked locally; no accounts, subscriptions or checkout
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  # Pinned sources - update these deliberately, together with the patches.
+  UI_REF: b5daa86c667cbcea090a2ed508dfd10586768f35
+  SERVER_REF: v1.27.4
+
+jobs:
+  build-core:
+    name: Build patched UI & server
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.19.0
+
+      - name: Check out UI source (pinned)
+        uses: actions/checkout@v6
+        with:
+          repository: httptoolkit/httptoolkit-ui
+          ref: ${{ env.UI_REF }}
+          path: ui-src
+
+      - name: Apply local-only patches to the UI
+        run: |
+          cp local-patches/ui/account-store.ts ui-src/src/model/account/account-store.ts
+          cp local-patches/ui/server-operation-bridge.ts ui-src/src/services/ui-api/server-operation-bridge.ts
+          cp local-patches/ui/update-management.ts ui-src/src/services/update-management.ts
+          git -C ui-src diff --stat
+
+      - name: Build UI
+        # No SENTRY_DSN / POSTHOG_KEY are provided, so the build contains no
+        # telemetry endpoints at all (they compile to disabled stubs).
+        run: |
+          cd ui-src
+          npm ci
+          npm run build
+        env:
+          UI_VERSION: local-only
+
+      - name: Upload UI build
+        uses: actions/upload-artifact@v6
+        with:
+          name: ui-dist
+          path: ui-src/dist
+          if-no-files-found: error
+
+      - name: Check out server source (pinned)
+        uses: actions/checkout@v6
+        with:
+          repository: httptoolkit/httptoolkit-server
+          ref: ${{ env.SERVER_REF }}
+          path: server-src
+
+      - name: Apply local-only patches to the server
+        run: |
+          cp local-patches/server/constants.ts server-src/src/constants.ts
+          cp local-patches/server/error-tracking.ts server-src/src/error-tracking.ts
+          cp local-patches/server/api-ui-operation-bridge.ts server-src/src/api/ui-operation-bridge.ts
+          cp local-patches/server/index.ts server-src/src/index.ts
+          git -C server-src diff --stat
+
+      - name: Build server bundles
+        run: |
+          cd server-src
+          npm ci
+          npm run build:release
+        env:
+          CI: 'true'
+
+      - name: Upload server bundles
+        uses: actions/upload-artifact@v6
+        with:
+          name: server-tarballs
+          path: server-src/build/dist/**/*.tar.gz
+          if-no-files-found: error
+
+  build-desktop:
+    name: Desktop ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: build-core
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: win32
+            arch: x64
+            os: windows-2022
+          - platform: darwin
+            arch: arm64
+            os: macos-14
+          - platform: darwin
+            arch: x64
+            os: macos-15-intel
+          - platform: linux
+            arch: x64
+            os: ubuntu-24.04
+          - platform: linux
+            arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.19.0
+          cache: npm
+
+      # Due to https://github.com/electron-userland/electron-builder/issues/3901
+      # Electron-Builder fails to produce deb packages on arm64 without this:
+      - name: Install system FPM to fix ARM64 Linux builds
+        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install ruby ruby-dev build-essential
+          sudo gem install --no-document fpm
+
+      - name: Download UI build
+        uses: actions/download-artifact@v7
+        with:
+          name: ui-dist
+          path: ui-dist
+
+      - name: Download server bundles
+        uses: actions/download-artifact@v7
+        with:
+          name: server-tarballs
+          path: server-tarballs
+
+      - name: Unpack the patched server
+        shell: bash
+        run: |
+          tar -xzf "server-tarballs/httptoolkit-server-v1.27.4-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz"
+          test -f httptoolkit-server/package.json
+          ls httptoolkit-server
+
+      - run: npm ci
+
+      - name: Build the desktop app
+        # server:setup detects the already-unpacked patched server (same
+        # version) and skips its download of the official server bundle.
+        run: npm run build
+        env:
+          ENABLE_SIGNING: 'false'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USE_SYSTEM_FPM: ${{ matrix.platform == 'linux' && matrix.arch == 'arm64' }}
+
+      - name: Upload Windows artifacts
+        if: matrix.platform == 'win32'
+        uses: actions/upload-artifact@v6
+        with:
+          name: HttpToolkit-local-windows-x64
+          path: |
+            dist/HttpToolkit-*.exe
+            dist/HttpToolkit-*win*.zip
+          if-no-files-found: error
+
+      - name: Upload macOS artifacts
+        if: matrix.platform == 'darwin'
+        uses: actions/upload-artifact@v6
+        with:
+          name: HttpToolkit-local-macos-${{ matrix.arch }}
+          path: dist/HttpToolkit-*.dmg
+          if-no-files-found: error
+
+      - name: Upload Linux artifacts
+        if: matrix.platform == 'linux'
+        uses: actions/upload-artifact@v6
+        with:
+          name: HttpToolkit-local-linux-${{ matrix.arch }}
+          path: |
+            dist/HttpToolkit-*.AppImage
+            dist/HttpToolkit-*.deb
+            dist/HttpToolkit-*.rpm
+            dist/HttpToolkit-*linux*.zip
+          if-no-files-found: error

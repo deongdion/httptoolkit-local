@@ -26,12 +26,18 @@ import getPort, { portNumbers } from 'get-port';
 import { stopServer } from './stop-server.ts';
 import { shouldClearStaleUICache, clearUICache, recordUIRun } from './cache-cleanup.ts';
 import { getDeviceDetails } from './device.ts';
+import { startUiServer } from './ui-server.ts';
 
 import packageJson from '../package.json' with { type: 'json' };
 
 const isWindows = os.platform() === 'win32';
 
-const APP_URL = process.env.APP_URL || 'https://app.httptoolkit.tech';
+// Local-only build: the UI is bundled with the app and served from a local
+// HTTP server (see ui-server.ts), rather than being loaded remotely from
+// app.httptoolkit.tech. APP_URL is resolved during startup, before any window
+// is created. For UI development you can still override it via the APP_URL
+// environment variable (as start:dev does).
+let APP_URL: string | undefined = process.env.APP_URL;
 const hasTrustedOrigin = (url: URL) => url.origin === APP_URL;
 
 const AUTH_TOKEN = crypto.randomBytes(20).toString('base64url');
@@ -73,7 +79,7 @@ const pickServerPorts = async (): Promise<ServerPorts> => {
 // synchronously via additionalArguments and into the server via CLI flags.
 let serverPorts: ServerPorts;
 
-app.commandLine.appendSwitch('ignore-connections-limit', 'app.httptoolkit.tech');
+app.commandLine.appendSwitch('ignore-connections-limit', '127.0.0.1');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('js-flags', [
     '--expose-gc', // Expose window.gc in the UI
@@ -144,7 +150,7 @@ const createWindow = () => {
         return callback(hasTrustedOrigin(pageUrl));
     });
 
-    window.loadURL(APP_URL + '?' + new URLSearchParams({
+    window.loadURL(APP_URL! + '?' + new URLSearchParams({
         authToken: AUTH_TOKEN,
         desktopVersion: DESKTOP_VERSION
     }));
@@ -683,7 +689,21 @@ if (!amMainInstance) {
             });
     }
 
-    Promise.all([appReady.promise, portsResolved.promise, uiCacheReady, menuSettingsLoaded]).then(() => {
+    // Local-only build: serve the bundled UI from a local server (unless
+    // APP_URL was provided for development instead). Windows only open once
+    // this is ready, so APP_URL is always set before it's used.
+    const uiServerReady = APP_URL
+        ? Promise.resolve(APP_URL)
+        : startUiServer(path.join(RESOURCES_PATH, 'ui-dist')).then((uiUrl) => {
+            APP_URL = uiUrl;
+            writeLog(`Local UI server running at ${uiUrl}`);
+        }).catch((error) => {
+            logError(error, ['ui-server']);
+            // Continue anyway: the window will show a load failure explaining
+            // what happened, rather than crashing with no feedback at all.
+        });
+
+    Promise.all([appReady.promise, portsResolved.promise, uiCacheReady, menuSettingsLoaded, uiServerReady]).then(() => {
         Menu.setApplicationMenu(getMenu(windows, openNewWindow));
         createWindow();
     });

@@ -1,43 +1,73 @@
-HTTP Toolkit Desktop [![Build Status](https://github.com/httptoolkit/httptoolkit-desktop/workflows/CI/badge.svg)](https://github.com/httptoolkit/httptoolkit-desktop/actions)
-===================
+# HTTP Toolkit Desktop - Local-Only Build
 
-This repo contains the desktop build setup for [HTTP Toolkit](https://httptoolkit.com), a beautiful, cross-platform & open-source HTTP(S) debugging proxy, analyzer & client.
+A fork of [httptoolkit-desktop](https://github.com/httptoolkit/httptoolkit-desktop)
+that builds a **fully local, self-contained** HTTP Toolkit: no payment, no
+accounts or subscriptions, and no communication with httptoolkit's remote
+servers. Everything runs on your machine.
 
-Looking to file bugs, request features or send feedback? File an issue or vote on existing ones at [github.com/httptoolkit/httptoolkit](https://github.com/httptoolkit/httptoolkit).
+## What's different from the official app?
 
-## What is this?
+| Area | Official app | This build |
+| --- | --- | --- |
+| UI | Loaded remotely from `app.httptoolkit.tech` | Bundled in the app, served from a local server (`127.0.0.1`) |
+| Accounts / login | Email login via `accounts.httptoolkit.tech` | Removed entirely - no accounts exist |
+| Subscriptions / checkout | Pro plan purchase (Paddle/PayPro checkout) | Removed entirely - all Pro features are permanently unlocked locally |
+| Error reporting | Sentry (desktop shell, server & UI) | Removed - errors only go to the local log/console |
+| Usage metrics | Posthog (`events.httptoolkit.tech`) | Removed at build time (never compiled in) |
+| UI auto-update | Service worker, periodic update checks | Disabled |
+| Server self-update | oclif auto-update from GitHub releases | Disabled - the server only ever changes when you rebuild |
 
-This repo is responsible for building HTTP Toolkit into standalone desktop installers & executables that users can run directly on Windows, Linux & Mac.
+What still works exactly as upstream: all interception (browsers, Android,
+iOS, Docker, terminals, Electron, JVM...), HTTP viewing/editing, mocking &
+rewrite rules, breakpoints, Send & Mock APIs, CLI/MCP control - now with
+every Pro-tier feature unlocked, because there's no server left to check.
 
-HTTP Toolkit consists of two runtime parts: [a UI](https://github.com/httptoolkit/httptoolkit-ui), written as a single-page web application, and [a server](https://github.com/httptoolkit/httptoolkit-server), written as a node.js CLI application.
+Functional downloads that are part of features you explicitly use (e.g.
+frida-server APKs for Android interception, ADB tooling) still work - they
+are features, not telemetry.
 
-This repo builds a single executable that:
+## How it works
 
-* Includes the latest build of [httptoolkit-server](https://github.com/httptoolkit/httptoolkit-server)
-* When run:
-    * Starts the server in the background
-    * Opens the UI in an [Electron](https://electronjs.org/) window
-    * Kills the server when closed
+The build pipeline (`.github/workflows/build-local.yml`):
 
-This means this is mostly Electron configuration & setup, and build configuration for the executable and various installers. It's built using [Electron Builder](https://electron.build/).
+1. Checks out the upstream UI & server sources at **pinned refs**
+   (see `UI_REF` / `SERVER_REF` in the workflow).
+2. Applies the small patches in [`local-patches/`](local-patches):
+   - **UI**: `account-store.ts` (permanent local Pro user, no remote account
+     API), `server-operation-bridge.ts` (never sends an account JWT),
+     `update-management.ts` (no service worker / update checks).
+   - **Server**: `constants.ts` (allow local UI origins), `error-tracking.ts`
+     (no Sentry), `api-ui-operation-bridge.ts` (treat every user as Pro),
+     `index.ts` (never self-update).
+   - Telemetry in the UI is compiled out by building without
+     `SENTRY_DSN`/`POSTHOG_KEY`.
+3. Bundles the built UI into the desktop app and packages installers for
+   Windows, macOS (x64/arm64) and Linux (x64/arm64).
 
-This isn't the only way to run HTTP Toolkit! It's the most convenient option for most users, but it's also completely possible to run the server as a standalone tool and open the UI (hosted at https://app.httptoolkit.tech) in any browser you'd like.
+The desktop shell itself (`src/`) is changed to serve that bundled UI from a
+local HTTP server (`src/ui-server.ts`) instead of loading
+`app.httptoolkit.tech`, and its Sentry dependency is removed.
 
-Note that the resulting executable _doesn't_ autoupdate (at the moment). Instead both the server (as an [oclif](http://oclif.io) app) and the web UI (via service workers) include their own auto-update functionality.
+## Getting a build
 
-The builds themselves are done on GitHub Actions, and tagged `main` builds are automatically published from there as [github releases](https://github.com/httptoolkit/httptoolkit-desktop/releases).
+Go to the **Actions** tab → **Build local-only** → the latest run →
+**Artifacts**. Download the one for your platform. Builds are unsigned
+(so expect the usual OS warnings on first launch).
 
-## Contributing
+To build locally instead: reproduce the workflow steps on your machine
+(checkout UI+server at the pinned refs, copy `local-patches/` over them,
+build both, unpack the server tarball into `httptoolkit-server/`, copy the
+UI build into `ui-dist/`, then `npm ci && npm run build`).
 
-If you want to change the behaviour of the HTTP Toolkit desktop shell (but not its contents), change how it's built, or add a new target platform or format, then you're in the right place :+1:.
+## License & credits
 
-Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details on how to get started contributing to this repo.
+All HTTP Toolkit code is © Tim Perry & contributors, licensed under
+**AGPL-3.0** (see [LICENSE](LICENSE)). This fork keeps that license: if you
+distribute builds or modifications, you must share the source under the same
+terms.
 
-## License
-
-The HTTP Toolkit desktop application source code is licensed under AGPL-3.0, [as documented in this repo](/LICENSE).
-
-The binary downloads available in this repo or from [httptoolkit.com](https://httptoolkit.com) however may be used under one of two licenses:
-
-* [AGPL-3.0](/LICENSE), for those who want to modify and redistribute them, within the constraints of that license.
-* [Creative Commons Attribution-NoDerivatives 4.0 International License](https://creativecommons.org/licenses/by-nd/4.0/) for those who don't need those rights and want to avoid any concerns about AGPL licensing.
+HTTP Toolkit is open source, and its Pro tier is how its development is
+funded. If you find the tool valuable, please consider [buying a Pro
+license](https://httptoolkit.com/pricing/) or
+[sponsoring the project](https://github.com/sponsors/pimterry) - including
+this fork's users.
