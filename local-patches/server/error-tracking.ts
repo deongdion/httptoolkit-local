@@ -11,6 +11,7 @@ export function addBreadcrumb(_message: string, _data: unknown) {
     // Intentionally empty: no breadcrumbs in local-only builds.
 }
 
-export function logError(error: Error | string | unknown, _extra?: { cause?: unknown }): undefined {
+export function logError(error: Error | string | unknown, _extra?: { cause?: unknown }): undefined | Promise<void> {
     console.warn(error);
+    return undefined;
 }
