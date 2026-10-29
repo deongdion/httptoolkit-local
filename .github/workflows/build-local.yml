@@ -38,6 +38,9 @@ jobs:
           cp local-patches/ui/account-store.ts ui-src/src/model/account/account-store.ts
           cp local-patches/ui/server-operation-bridge.ts ui-src/src/services/ui-api/server-operation-bridge.ts
           cp local-patches/ui/update-management.ts ui-src/src/services/update-management.ts
+          cp local-patches/ui/styles.ts ui-src/src/styles.ts
+          cp local-patches/ui/logo-icon.svg ui-src/src/images/logo-icon.svg
+          cp local-patches/ui/loading-logo.png ui-src/src/images/loading-logo.png
           git -C ui-src diff --stat
 
       - name: Build UI

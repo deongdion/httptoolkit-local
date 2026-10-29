@@ -56,7 +56,7 @@
         "dmg"
       ],
       "category": "public.app-category.developer-tools",
-      "icon": "src/icons/icon.icns",
+      "icon": "src/icons/icon.png",
       "entitlements": "src/entitlements.plist",
       "entitlementsInherit": "src/entitlements.plist",
       "forceCodeSigning": true,
@@ -68,7 +68,7 @@
         "zip"
       ],
       "artifactName": "HttpToolkit-${version}-${os}-${arch}.${ext}",
-      "icon": "./src/icons/icon.ico",
+      "icon": "./src/icons/icon.png",
       "forceCodeSigning": true,
       "azureSignOptions": {
         "publisherName": "Toolshed Labs S.L.",
@@ -78,7 +78,6 @@
       }
     },
     "nsis": {
-      "installerIcon": "./src/icons/icon.ico",
       "artifactName": "HttpToolkit-${version}.${ext}",
       "deleteAppDataOnUninstall": true,
       "oneClick": false,
