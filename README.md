@@ -50,9 +50,14 @@ local HTTP server (`src/ui-server.ts`) instead of loading
 
 ## Getting a build
 
-Go to the **Actions** tab → **Build local-only** → the latest run →
-**Artifacts**. Download the one for your platform. Builds are unsigned
+Releases are automated: push a tag (`v*`) to this repo and CI builds
+everything and publishes it to [Releases](../../releases) by itself
+(installers as release assets; intermediate artifacts are cleaned up after
+publishing). Download from the latest release there. Builds are unsigned
 (so expect the usual OS warnings on first launch).
+
+You can also grab CI artifacts directly from the **Actions** tab →
+**Build local-only** → latest run → **Artifacts**.
 
 To build locally instead: reproduce the workflow steps on your machine
 (checkout UI+server at the pinned refs, copy `local-patches/` over them,
