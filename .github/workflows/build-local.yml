@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 24.19.0
+          node-version: 24.22.1
 
       - name: Check out UI source (pinned)
         uses: actions/checkout@v6
@@ -76,6 +76,7 @@ jobs:
         run: |
           cd server-src
           npm ci
+          npm run build:src
           npm run build:release
         env:
           CI: 'true'
