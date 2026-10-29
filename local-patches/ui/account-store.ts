@@ -20,8 +20,11 @@ const LOCAL_PRO_USER: User = {
     ],
     subscription: {
         status: 'active',
+        quantity: 1,
+        expiry: new Date('2100-01-01T00:00:00.000Z'),
         sku: 'pro-perpetual',
-        expiry: 4102444800000, // 2100-01-01
+        tierCode: 'pro',
+        interval: 'perpetual',
         plan: 'pro-perpetual',
         canManageSubscription: false
     },
