@@ -143,7 +143,9 @@ jobs:
       - name: Unpack the patched server
         shell: bash
         run: |
-          tar -xzf "server-tarballs/httptoolkit-server-v1.27.4-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz"
+          TARBALL="$(find server-tarballs -name "httptoolkit-server-v1.27.4-${{ matrix.platform }}-${{ matrix.arch }}.tar.gz" | head -n 1)"
+          echo "Unpacking $TARBALL"
+          tar -xzf "$TARBALL"
           test -f httptoolkit-server/package.json
           ls httptoolkit-server
 
