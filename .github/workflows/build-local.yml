@@ -6,8 +6,6 @@ name: Build local-only
 #  - All Pro features unlocked locally; no accounts, subscriptions or checkout
 on:
   push:
-    branches:
-      - main
     tags:
       - 'v*'
   workflow_dispatch:
