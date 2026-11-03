@@ -61,6 +61,7 @@ jobs:
           name: ui-dist
           path: ui-src/dist
           if-no-files-found: error
+          retention-days: 1
 
       - name: Check out server source (pinned)
         uses: actions/checkout@v6
@@ -92,6 +93,7 @@ jobs:
           name: server-tarballs
           path: server-src/build/dist/**/*.tar.gz
           if-no-files-found: error
+          retention-days: 1
 
   build-desktop:
     name: Desktop ${{ matrix.platform }}-${{ matrix.arch }}
@@ -174,6 +176,7 @@ jobs:
             dist/HttpToolkit-*.exe
             dist/HttpToolkit-*win*.zip
           if-no-files-found: error
+          retention-days: 1
 
       - name: Upload macOS artifacts
         if: matrix.platform == 'darwin'
@@ -182,6 +185,7 @@ jobs:
           name: HttpToolkit-local-macos-${{ matrix.arch }}
           path: dist/HttpToolkit-*.dmg
           if-no-files-found: error
+          retention-days: 1
 
       - name: Upload Linux artifacts
         if: matrix.platform == 'linux'
@@ -194,6 +198,7 @@ jobs:
             dist/HttpToolkit-*.rpm
             dist/HttpToolkit-*linux*.zip
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     name: Publish release

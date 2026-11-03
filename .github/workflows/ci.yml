@@ -118,6 +118,7 @@ jobs:
           name: HttpToolkit-linux-${{ matrix.arch }}-deb
           path: dist/HttpToolkit-*.deb
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'linux'
@@ -125,6 +126,7 @@ jobs:
           name: HttpToolkit-linux-${{ matrix.arch }}-rpm
           path: dist/HttpToolkit-*.rpm
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'linux'
@@ -132,6 +134,7 @@ jobs:
           name: HttpToolkit-linux-${{ matrix.arch }}-AppImage
           path: dist/HttpToolkit-*.AppImage
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'linux'
@@ -139,6 +142,7 @@ jobs:
           name: HttpToolkit-linux-${{ matrix.arch }}-zip
           path: dist/HttpToolkit-*linux*.zip
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'windows'
@@ -146,6 +150,7 @@ jobs:
           name: HttpToolkit-windows-${{ matrix.arch }}-exe
           path: dist/HttpToolkit-*.exe
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'windows'
@@ -153,6 +158,7 @@ jobs:
           name: HttpToolkit-windows-${{ matrix.arch }}-zip
           path: dist/HttpToolkit-*win*.zip
           if-no-files-found: error
+          retention-days: 1
 
       - uses: actions/upload-artifact@v6
         if: matrix.platform == 'mac'
@@ -160,6 +166,7 @@ jobs:
           name: HttpToolkit-mac-${{ matrix.arch }}-dmg
           path: dist/HttpToolkit-*.dmg
           if-no-files-found: error
+          retention-days: 1
   publish:
     name: Publish a release
     runs-on: "ubuntu-22.04"
