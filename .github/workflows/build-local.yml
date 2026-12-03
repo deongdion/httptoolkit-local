@@ -79,6 +79,7 @@ jobs:
           # the native connect() hook). See local-patches/server/overrides/frida.
           cp local-patches/server/overrides/frida/config.js server-src/overrides/frida/config.js
           cp local-patches/server/overrides/frida/android/android-proxy-override.js server-src/overrides/frida/android/android-proxy-override.js
+          cp local-patches/server/overrides/frida/native-tls-hook.js server-src/overrides/frida/native-tls-hook.js
           git -C server-src diff --stat
 
       - name: Build server bundles
