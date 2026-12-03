@@ -39,6 +39,14 @@ The build pipeline (`.github/workflows/build-local.yml`):
    - **Server**: `constants.ts` (allow local UI origins), `error-tracking.ts`
      (no Sentry), `api-ui-operation-bridge.ts` (treat every user as Pro),
      `index.ts` (never self-update).
+   - **Bundled Frida server** (`frida-integration.ts` +
+     `server/overrides/frida-bin/`): instead of downloading stock `frida-server`
+     from GitHub at interception time, this build ships **Florida** (an
+     anti-detection `frida-server` fork) for all four Android ABIs, gzipped, and
+     `getFridaServer()` streams the bundled binary. The server itself then
+     evades common Frida detection, and Android interception works fully
+     offline. (Bundled build: Florida 17.9.1; falls back to the stock download
+     if no bundle exists for an arch.)
    - **Frida interception scripts** (`server/overrides/frida/`): override the
      scripts the server injects for Android interception.
      - `config.js` - anti-anti-proxy (`HIDE_PROXY_FROM_APP`: answer the app's

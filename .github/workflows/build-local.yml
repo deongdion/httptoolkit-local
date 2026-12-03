@@ -80,6 +80,12 @@ jobs:
           cp local-patches/server/overrides/frida/config.js server-src/overrides/frida/config.js
           cp local-patches/server/overrides/frida/android/android-proxy-override.js server-src/overrides/frida/android/android-proxy-override.js
           cp local-patches/server/overrides/frida/native-tls-hook.js server-src/overrides/frida/native-tls-hook.js
+          # Use bundled Florida (stealth frida-server) instead of downloading
+          # stock frida-server: getFridaServer() streams the gzipped binaries
+          # shipped under overrides/frida-bin/. See local-patches/server.
+          cp local-patches/server/frida-integration.ts server-src/src/interceptors/frida/frida-integration.ts
+          mkdir -p server-src/overrides/frida-bin
+          cp local-patches/server/overrides/frida-bin/*.gz server-src/overrides/frida-bin/
           git -C server-src diff --stat
 
       - name: Build server bundles
