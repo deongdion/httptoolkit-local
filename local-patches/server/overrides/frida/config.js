@@ -234,3 +234,125 @@ Process.attachModuleObserver({
         callbacks.forEach((callback) => callback(module));
     }
 });
+
+// --- Local fork addition: anti-frida-detection (our stealth version) ---------
+//
+// Hardened apps probe for Frida and refuse to run / crash when they spot it
+// (frida files on disk, gum/frida lines in /proc/self/maps, frida thread names,
+// the default 27042 control port in /proc/net/tcp, a self-ptrace anti-debug).
+// HTTP Toolkit's interception needs Frida injected, so we hide the common
+// native-level signals here, at the libc layer, as early as possible (config.js
+// is the first script loaded in every session).
+//
+// Scope: Android only (guarded on Java.available). This defeats ordinary /
+// off-the-shelf detectors. It does NOT defeat commercial packers (LIAPP,
+// AppSealing, ...) that use raw syscalls + in-memory signature scans - those
+// need target-specific handling and are out of scope for a generic script.
+if (globalThis.Java?.available) (function installAntiFridaDetection() {
+    const LIBC = 'libc.so';
+    const TOKENS = [
+        'frida', 'gum-js', 'gmain', 'gdbus', 'pool-frida', 're.frida', 'linjector',
+        'frida-agent', 'frida-gadget', 'frida-server'
+    ];
+    // Frida's default control port 27042 -> ":69A2" as it appears in /proc/net/tcp:
+    const PORT_HEX = ':' + (27042).toString(16).toUpperCase().padStart(4, '0');
+
+    const dirty = (s) => {
+        if (!s) return false;
+        const l = s.toLowerCase();
+        for (let i = 0; i < TOKENS.length; i++) if (l.indexOf(TOKENS[i]) !== -1) return true;
+        return false;
+    };
+    const safe = (label, fn) => {
+        try { fn(); }
+        catch (e) { if (DEBUG_MODE) console.log('[anti-frida] ' + label + ': ' + e); }
+    };
+
+    // ptrace() -> always "succeed" (defeats PTRACE_TRACEME self-attach anti-debug)
+    safe('ptrace', () => {
+        const p = Module.findExportByName(null, 'ptrace');
+        if (p) Interceptor.replace(p, new NativeCallback(
+            () => 0, 'long', ['int', 'int', 'pointer', 'pointer']));
+    });
+
+    // Track fds opened on sensitive /proc files, so read() can scrub them:
+    const sens = Object.create(null);
+    const interesting = (path) => !!path && path.indexOf('/proc/') === 0 &&
+        /(maps|smaps|status|task|net\/tcp|cmdline)/.test(path);
+
+    ['open', 'openat'].forEach((name) => safe(name, () => {
+        const p = Module.findExportByName(LIBC, name);
+        if (!p) return;
+        Interceptor.attach(p, {
+            onEnter(a) {
+                this.pp = (name === 'open') ? a[0] : a[1];
+                try { this.path = this.pp.readUtf8String(); } catch (e) { this.path = null; }
+            },
+            onLeave(r) {
+                const fd = r.toInt32();
+                if (fd >= 0 && interesting(this.path)) sens[fd] = this.path;
+            }
+        });
+    }));
+
+    // read() -> drop frida / 27042 lines, zero TracerPid, from sensitive fds:
+    safe('read', () => {
+        const p = Module.findExportByName(LIBC, 'read');
+        if (!p) return;
+        Interceptor.attach(p, {
+            onEnter(a) { this.fd = a[0].toInt32(); this.buf = a[1]; },
+            onLeave(r) {
+                const n = r.toInt32();
+                const path = sens[this.fd];
+                if (n <= 0 || !path) return;
+                try {
+                    const c = this.buf.readUtf8String(n);
+                    if (!c) return;
+                    const isTcp = path.indexOf('net/tcp') !== -1;
+                    if (!dirty(c) && !(isTcp && c.indexOf(PORT_HEX) !== -1)) return;
+                    let out = c.split('\n')
+                        .filter((l) => !dirty(l) && !(isTcp && l.indexOf(PORT_HEX) !== -1))
+                        .join('\n');
+                    out = out.replace(/TracerPid:\s*\d+/g, 'TracerPid:\t0');
+                    const bytes = Memory.allocUtf8String(out);
+                    Memory.copy(this.buf, bytes, Math.min(out.length + 1, n));
+                    r.replace(ptr(out.length));
+                } catch (e) {}
+            }
+        });
+    });
+
+    safe('close', () => {
+        const p = Module.findExportByName(LIBC, 'close');
+        if (p) Interceptor.attach(p, { onEnter(a) { delete sens[a[0].toInt32()]; } });
+    });
+
+    // access()/stat()/faccessat() -> report "not found" for frida paths, so
+    // on-disk existence checks (e.g. /data/local/tmp/frida-server) fail:
+    ['access', 'faccessat', 'stat', 'lstat', '__xstat', 'stat64', 'lstat64'].forEach((name) => safe(name, () => {
+        const p = Module.findExportByName(LIBC, name);
+        if (!p) return;
+        const pathArg = (name === 'faccessat' || name === '__xstat') ? 1 : 0;
+        Interceptor.attach(p, {
+            onEnter(a) { try { this.path = a[pathArg].readUtf8String(); } catch (e) { this.path = null; } },
+            onLeave(r) { if (this.path && dirty(this.path)) r.replace(ptr('-1')); }
+        });
+    }));
+
+    // pthread_setname_np() -> rename frida worker threads so /proc/<pid>/task
+    // name scans don't see gum-js-loop / gmain / pool-frida:
+    safe('pthread_setname_np', () => {
+        const p = Module.findExportByName(LIBC, 'pthread_setname_np');
+        if (!p) return;
+        Interceptor.attach(p, {
+            onEnter(a) {
+                try {
+                    const nm = a[1].readUtf8String();
+                    if (nm && dirty(nm)) a[1].writeUtf8String('Thread-' + ((Math.random() * 1000) | 0));
+                } catch (e) {}
+            }
+        });
+    });
+
+    if (DEBUG_MODE) console.log('== Anti-Frida-detection installed (native libc hooks) ==');
+})();

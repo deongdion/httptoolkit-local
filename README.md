@@ -39,6 +39,20 @@ The build pipeline (`.github/workflows/build-local.yml`):
    - **Server**: `constants.ts` (allow local UI origins), `error-tracking.ts`
      (no Sentry), `api-ui-operation-bridge.ts` (treat every user as Pro),
      `index.ts` (never self-update).
+   - **Frida interception scripts** (`server/overrides/frida/`): override the
+     scripts the server injects for Android interception.
+     - `config.js` - anti-anti-proxy (`HIDE_PROXY_FROM_APP`: answer the app's
+       own proxy-detection APIs with "no proxy" while native `connect()`
+       redirect still captures traffic), **plus a native anti-frida-detection
+       layer** (Android): libc-level hooks that hide Frida from the common
+       detectors - frida files on disk (`access`/`stat` -> not found), gum/frida
+       lines and the default `27042` control port in `/proc/self/maps` &
+       `/proc/net/tcp` (`read` scrub), frida thread names
+       (`pthread_setname_np`), and a self-ptrace anti-debug (`ptrace` -> 0).
+       Defeats off-the-shelf detectors only; not commercial packers that use
+       raw syscalls + in-memory signature scans.
+     - `android/android-proxy-override.js`, `native-tls-hook.js` - proxy setup
+       and TLS unpinning.
    - Telemetry in the UI is compiled out by building without
      `SENTRY_DSN`/`POSTHOG_KEY`.
 3. Bundles the built UI into the desktop app and packages installers for
