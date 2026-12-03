@@ -74,6 +74,11 @@ jobs:
           cp local-patches/server/error-tracking.ts server-src/src/error-tracking.ts
           cp local-patches/server/api-ui-operation-bridge.ts server-src/src/api/ui-operation-bridge.ts
           cp local-patches/server/index.ts server-src/src/index.ts
+          # Frida interception scripts: default to stealth proxy handling so
+          # anti-proxy apps don't refuse to run (traffic is still redirected by
+          # the native connect() hook). See local-patches/server/overrides/frida.
+          cp local-patches/server/overrides/frida/config.js server-src/overrides/frida/config.js
+          cp local-patches/server/overrides/frida/android/android-proxy-override.js server-src/overrides/frida/android/android-proxy-override.js
           git -C server-src diff --stat
 
       - name: Build server bundles
