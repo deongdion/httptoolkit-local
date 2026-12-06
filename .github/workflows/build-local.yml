@@ -41,6 +41,10 @@ jobs:
           cp local-patches/ui/styles.ts ui-src/src/styles.ts
           cp local-patches/ui/logo-icon.svg ui-src/src/images/logo-icon.svg
           cp local-patches/ui/loading-logo.png ui-src/src/images/loading-logo.png
+          # Android: show & intercept app copies per user profile (Dual Messenger, work
+          # profiles) in the Frida app list. See local-patches/ui/frida*.
+          cp local-patches/ui/frida.ts ui-src/src/model/interception/frida.ts
+          cp local-patches/ui/frida-config.tsx ui-src/src/components/intercept/config/frida-config.tsx
           git -C ui-src diff --stat
 
       - name: Build UI
@@ -86,12 +90,17 @@ jobs:
           cp local-patches/server/frida-integration.ts server-src/src/interceptors/frida/frida-integration.ts
           mkdir -p server-src/overrides/frida-bin
           cp local-patches/server/overrides/frida-bin/*.gz server-src/overrides/frida-bin/
+          # Android: list & spawn app copies per user profile (Dual Messenger, work profiles).
+          # Needs the frida-js spawn-option overlay applied after npm ci below.
+          cp local-patches/server/frida-android-integration.ts server-src/src/interceptors/frida/frida-android-integration.ts
           git -C server-src diff --stat
 
       - name: Build server bundles
         run: |
           cd server-src
           npm ci
+          # frida-js 0.4.0 can't send Frida spawn options (needed to pick a user profile):
+          node ../local-patches/server/frida-js/apply.mjs
           npm run build:src
           npm run build:release
         env:

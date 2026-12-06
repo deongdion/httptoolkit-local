@@ -61,6 +61,15 @@ The build pipeline (`.github/workflows/build-local.yml`):
        raw syscalls + in-memory signature scans.
      - `android/android-proxy-override.js`, `native-tls-hook.js` - proxy setup
        and TLS unpinning.
+   - **Android user profiles** (`frida-android-integration.ts` + `frida-js/`):
+     Frida only enumerates the main profile's apps, one entry per package, so
+     app copies in other profiles (Samsung Dual Messenger, work profiles) were
+     invisible and unreachable. The server now lists every running profile's
+     launchable apps as their own targets (`<package>@<userId>`) and spawns
+     them with Frida's `uid` option - still paused, so injection happens
+     before any app code runs. The UI tags each row with its profile. Sending
+     that option needs a small overlay on frida-js 0.4.0's `spawnPaused()`,
+     applied by `frida-js/apply.mjs` after `npm ci`.
    - Telemetry in the UI is compiled out by building without
      `SENTRY_DSN`/`POSTHOG_KEY`.
 3. Bundles the built UI into the desktop app and packages installers for
@@ -84,7 +93,9 @@ You can also grab CI artifacts directly from the **Actions** tab →
 To build locally instead: reproduce the workflow steps on your machine
 (checkout UI+server at the pinned refs, copy `local-patches/` over them,
 build both, unpack the server tarball into `httptoolkit-server/`, copy the
-UI build into `ui-dist/`, then `npm ci && npm run build`).
+UI build into `ui-dist/`, then `npm ci && npm run build`). For the server,
+run `npm ci` first and then, from the server source root,
+`node ../local-patches/server/frida-js/apply.mjs`, before its build scripts.
 
 ## License & credits
 
