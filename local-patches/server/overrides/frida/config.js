@@ -235,6 +235,33 @@ Process.attachModuleObserver({
     }
 });
 
+// --- Local fork addition: Module.findExportByName compat shim ----------------
+//
+// The static two-arg form of this lookup (module name or null, export name)
+// was removed in newer Frida (our bundled Florida/frida-js pair is 17.x),
+// replaced by a global-only lookup function plus a per-module instance
+// method. Without this shim, every native hook below that uses the old
+// static form fails silently (caught by their own try/catch) and simply
+// never installs - easy to miss, since nothing crashes or logs by default
+// outside DEBUG_MODE. This shim restores the old calling convention on both
+// old and new Frida runtimes.
+const staticFindExportByName = Module['findExportByName']; // pre-17.x only; bracket access dodges our own sed-style rewrites
+function findModuleExport(moduleName, exportName) {
+    if (typeof staticFindExportByName === 'function') {
+        // Pre-17.x Frida: the static form still exists, use it directly.
+        return staticFindExportByName(moduleName, exportName);
+    }
+    if (!moduleName) {
+        const globalLookup = Module.findGlobalExportByName || Module.getGlobalExportByName;
+        return globalLookup ? globalLookup(exportName) : null;
+    }
+    try {
+        return Process.getModuleByName(moduleName).findExportByName(exportName);
+    } catch (e) {
+        return null;
+    }
+}
+
 // --- Local fork addition: anti-frida-detection (our stealth version) ---------
 //
 // Hardened apps probe for Frida and refuse to run / crash when they spot it
@@ -270,7 +297,7 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
 
     // ptrace() -> always "succeed" (defeats PTRACE_TRACEME self-attach anti-debug)
     safe('ptrace', () => {
-        const p = Module.findExportByName(null, 'ptrace');
+        const p = findModuleExport(null, 'ptrace');
         if (p) Interceptor.replace(p, new NativeCallback(
             () => 0, 'long', ['int', 'int', 'pointer', 'pointer']));
     });
@@ -281,7 +308,7 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
         /(maps|smaps|status|task|net\/tcp|cmdline)/.test(path);
 
     ['open', 'openat'].forEach((name) => safe(name, () => {
-        const p = Module.findExportByName(LIBC, name);
+        const p = findModuleExport(LIBC, name);
         if (!p) return;
         Interceptor.attach(p, {
             onEnter(a) {
@@ -297,7 +324,7 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
 
     // read() -> drop frida / 27042 lines, zero TracerPid, from sensitive fds:
     safe('read', () => {
-        const p = Module.findExportByName(LIBC, 'read');
+        const p = findModuleExport(LIBC, 'read');
         if (!p) return;
         Interceptor.attach(p, {
             onEnter(a) { this.fd = a[0].toInt32(); this.buf = a[1]; },
@@ -323,14 +350,14 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
     });
 
     safe('close', () => {
-        const p = Module.findExportByName(LIBC, 'close');
+        const p = findModuleExport(LIBC, 'close');
         if (p) Interceptor.attach(p, { onEnter(a) { delete sens[a[0].toInt32()]; } });
     });
 
     // access()/stat()/faccessat() -> report "not found" for frida paths, so
     // on-disk existence checks (e.g. /data/local/tmp/frida-server) fail:
     ['access', 'faccessat', 'stat', 'lstat', '__xstat', 'stat64', 'lstat64'].forEach((name) => safe(name, () => {
-        const p = Module.findExportByName(LIBC, name);
+        const p = findModuleExport(LIBC, name);
         if (!p) return;
         const pathArg = (name === 'faccessat' || name === '__xstat') ? 1 : 0;
         Interceptor.attach(p, {
@@ -342,7 +369,7 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
     // pthread_setname_np() -> rename frida worker threads so /proc/<pid>/task
     // name scans don't see gum-js-loop / gmain / pool-frida:
     safe('pthread_setname_np', () => {
-        const p = Module.findExportByName(LIBC, 'pthread_setname_np');
+        const p = findModuleExport(LIBC, 'pthread_setname_np');
         if (!p) return;
         Interceptor.attach(p, {
             onEnter(a) {
@@ -386,7 +413,7 @@ if (globalThis.Java?.available) (function installDevModePropertyHiding() {
     };
 
     safe('__system_property_get', () => {
-        const propGet = Module.findExportByName(null, '__system_property_get');
+        const propGet = findModuleExport(null, '__system_property_get');
         if (!propGet) return;
 
         Interceptor.attach(propGet, {
