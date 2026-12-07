@@ -89,6 +89,11 @@ jobs:
           cp local-patches/server/frida-integration.ts server-src/src/interceptors/frida/frida-integration.ts
           mkdir -p server-src/overrides/frida-bin
           cp local-patches/server/overrides/frida-bin/*.gz server-src/overrides/frida-bin/
+          # Attach late (after the app's own startup, not at spawn time) for a small
+          # list of apps whose native init crashes if Frida's agent is present that
+          # early. See local-patches/server/frida-android-integration.ts.
+          cp local-patches/server/frida-android-integration.ts server-src/src/interceptors/frida/frida-android-integration.ts
+          cp local-patches/server/adb-commands.ts server-src/src/interceptors/android/adb-commands.ts
           git -C server-src diff --stat
 
       - name: Build server bundles

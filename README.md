@@ -71,6 +71,20 @@ The build pipeline (`.github/workflows/build-local.yml`):
        to read as an ordinary retail, debugging-off device. This only hides
        the signal the app sees - debugging stays enabled at the OS level,
        since Frida injection depends on it.
+   - **Late-attach for apps fragile at spawn time** (`frida-android-integration.ts`
+     + `adb-commands.ts`): normally the app is spawned paused and Frida attaches
+     before it runs a line of its own code, so interception starts from the very
+     first instant. A small, explicit list (`EARLY_INIT_CRASH_PACKAGES`) of apps
+     whose native startup crashes if Frida is already present that early - e.g.
+     Karrot/당근마켓 (`com.towneers.www`), where a LIAPP-protected library's
+     `.init_array` constructor dereferences a not-yet-initialized pointer during
+     `call_constructors`, well before `JNI_OnLoad` - are instead launched
+     normally with no Frida attached, given a moment to get past that window on
+     their own, then attached to as an already-running process. Measured on a
+     real device: spawn-pausing crashed Karrot 3/3 tries (even with zero
+     interception scripts loaded); late-attach survived 5/5. The tradeoff is
+     that nothing in that brief early window (sub-second, before any UI or
+     network activity) gets intercepted.
    - Telemetry in the UI is compiled out by building without
      `SENTRY_DSN`/`POSTHOG_KEY`.
 3. Bundles the built UI into the desktop app and packages installers for
