@@ -79,6 +79,9 @@ jobs:
           # the native connect() hook). See local-patches/server/overrides/frida.
           cp local-patches/server/overrides/frida/config.js server-src/overrides/frida/config.js
           cp local-patches/server/overrides/frida/android/android-proxy-override.js server-src/overrides/frida/android/android-proxy-override.js
+          # Hide Developer options / USB debugging status from the app (Java-level half;
+          # the native system-property half lives in config.js). See local-patches/server/overrides/frida.
+          cp local-patches/server/overrides/frida/android/android-hide-dev-mode.js server-src/overrides/frida/android/android-hide-dev-mode.js
           cp local-patches/server/overrides/frida/native-tls-hook.js server-src/overrides/frida/native-tls-hook.js
           # Use bundled Florida (stealth frida-server) instead of downloading
           # stock frida-server: getFridaServer() streams the gzipped binaries

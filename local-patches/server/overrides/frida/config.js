@@ -356,3 +356,72 @@ if (globalThis.Java?.available) (function installAntiFridaDetection() {
 
     if (DEBUG_MODE) console.log('== Anti-Frida-detection installed (native libc hooks) ==');
 })();
+
+// --- Local fork addition: hide dev-mode / USB-debugging system properties ---
+//
+// Many apps/SDKs read Android system properties directly (via __system_property_get,
+// the same call getprop uses) rather than going through Settings - this catches that path.
+// The Java-level Settings.Global/Secure + Build.TYPE/TAGS equivalent lives in
+// android/android-hide-dev-mode.js.
+//
+// Scope: Android only. Hides the signal only; debugging stays enabled at the OS level
+// (Frida injection depends on it).
+if (globalThis.Java?.available) (function installDevModePropertyHiding() {
+    // Properties with a fixed "looks like retail" value:
+    const FIXED_PROP_OVERRIDES = {
+        'ro.debuggable': '0',
+        'ro.secure': '1',
+        'ro.adb.secure': '1',
+        'service.adb.root': '0',
+        'service.adb.tcp.port': '-1',
+        'persist.service.adb.enable': '0',
+    };
+    // Composite properties that list enabled USB functions comma-separated
+    // (e.g. "mtp,adb") - we just strip the "adb" entry, keeping the rest intact:
+    const ADB_FLAG_PROPS = ['persist.sys.usb.config', 'sys.usb.config', 'sys.usb.state'];
+
+    const safe = (label, fn) => {
+        try { fn(); }
+        catch (e) { if (DEBUG_MODE) console.log('[dev-mode-hide] ' + label + ': ' + e); }
+    };
+
+    safe('__system_property_get', () => {
+        const propGet = Module.findExportByName(null, '__system_property_get');
+        if (!propGet) return;
+
+        Interceptor.attach(propGet, {
+            onEnter(args) {
+                try { this.name = args[0].readCString(); } catch (e) { this.name = null; }
+                this.valueBuf = args[1];
+            },
+            onLeave(retval) {
+                if (!this.name || !this.valueBuf) return;
+
+                if (Object.prototype.hasOwnProperty.call(FIXED_PROP_OVERRIDES, this.name)) {
+                    const value = FIXED_PROP_OVERRIDES[this.name];
+                    try {
+                        this.valueBuf.writeUtf8String(value);
+                        retval.replace(value.length);
+                    } catch (e) {}
+                    return;
+                }
+
+                if (ADB_FLAG_PROPS.includes(this.name)) {
+                    const len = retval.toInt32();
+                    if (len <= 0) return;
+                    try {
+                        const current = this.valueBuf.readUtf8String(len);
+                        if (!current || current.toLowerCase().indexOf('adb') === -1) return;
+                        const cleaned = current.split(',')
+                            .filter((part) => part.trim().toLowerCase() !== 'adb')
+                            .join(',') || 'none';
+                        this.valueBuf.writeUtf8String(cleaned);
+                        retval.replace(cleaned.length);
+                    } catch (e) {}
+                }
+            }
+        });
+    });
+
+    if (DEBUG_MODE) console.log('== Developer-mode / USB-debugging properties hidden (native) ==');
+})();

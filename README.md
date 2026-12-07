@@ -58,9 +58,19 @@ The build pipeline (`.github/workflows/build-local.yml`):
        `/proc/net/tcp` (`read` scrub), frida thread names
        (`pthread_setname_np`), and a self-ptrace anti-debug (`ptrace` -> 0).
        Defeats off-the-shelf detectors only; not commercial packers that use
-       raw syscalls + in-memory signature scans.
+       raw syscalls + in-memory signature scans. **Plus**: hides Developer
+       options / USB debugging status too - system properties (`ro.debuggable`,
+       `ro.secure`, `persist.sys.usb.config`'s `adb` flag, ...) are patched
+       here at the native layer.
      - `android/android-proxy-override.js`, `native-tls-hook.js` - proxy setup
        and TLS unpinning.
+     - `android/android-hide-dev-mode.js` - the Java-level half of hiding
+       dev-mode/USB-debugging: `Settings.Global`/`Settings.Secure`
+       (`development_settings_enabled`, `adb_enabled`, `adb_wifi_enabled`) and
+       `Build.TYPE`/`Build.TAGS` (`userdebug`/`eng`, `test-keys`) are patched
+       to read as an ordinary retail, debugging-off device. This only hides
+       the signal the app sees - debugging stays enabled at the OS level,
+       since Frida injection depends on it.
    - Telemetry in the UI is compiled out by building without
      `SENTRY_DSN`/`POSTHOG_KEY`.
 3. Bundles the built UI into the desktop app and packages installers for
