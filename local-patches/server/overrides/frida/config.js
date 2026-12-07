@@ -60,6 +60,24 @@ const PROXY_SUPPORTS_SOCKS5 = false;
 const SET_SYSTEM_PROXY = false;
 const HIDE_PROXY_FROM_APP = true;
 
+// NATIVE_ANTI_FRIDA_DETECTION: hides common Frida signals at the libc layer
+// (see the installAntiFridaDetection() block below for what exactly it hooks:
+// ptrace, open/openat, read, close, access/stat family, pthread_setname_np).
+//
+// Default OFF. Verified against a real hardened app (kr.bitbyte.moneypig):
+// with these hooks live, the app's own perfetto_hprof heap-profiling thread
+// crashes with SIGSEGV shortly after launch - some combination of these
+// syscall hooks isn't safe against that thread's concurrent /proc reads (not
+// narrowed down further; disabling the whole block was the only fix
+// confirmed not to crash the app in testing). The Java-level dev-mode/USB-
+// debugging hiding (android/android-hide-dev-mode.js) and this file's native
+// system-property hiding are unaffected and stay on regardless of this flag.
+//
+// Turn this on only if you specifically need it and have verified your
+// target app survives with it enabled - a crashed target is worse than an
+// app that merely detects Frida.
+const NATIVE_ANTI_FRIDA_DETECTION = false;
+
 
 // ----------------------------------------------------------------------------
 // You don't need to modify any of the below, it just checks and applies some
@@ -275,7 +293,7 @@ function findModuleExport(moduleName, exportName) {
 // off-the-shelf detectors. It does NOT defeat commercial packers (LIAPP,
 // AppSealing, ...) that use raw syscalls + in-memory signature scans - those
 // need target-specific handling and are out of scope for a generic script.
-if (globalThis.Java?.available) (function installAntiFridaDetection() {
+if (NATIVE_ANTI_FRIDA_DETECTION && globalThis.Java?.available) (function installAntiFridaDetection() {
     const LIBC = 'libc.so';
     const TOKENS = [
         'frida', 'gum-js', 'gmain', 'gdbus', 'pool-frida', 're.frida', 'linjector',
