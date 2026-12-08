@@ -293,6 +293,26 @@ function findModuleExport(moduleName, exportName) {
 // off-the-shelf detectors. It does NOT defeat commercial packers (LIAPP,
 // AppSealing, ...) that use raw syscalls + in-memory signature scans - those
 // need target-specific handling and are out of scope for a generic script.
+//
+// Confirmed against Toss (viva.republica.toss, a Korean fintech app): its
+// detector opens/reads /proc/self/maps via a bare inline `svc #0` instruction
+// baked into one of its native libraries, bypassing libc's open()/read()
+// entirely - so the hooks below (which only patch libc exports) can never see
+// it. This block, including the whole NATIVE_ANTI_FRIDA_DETECTION layer
+// (stock libc hooks, with or without dl_iterate_phdr below), does nothing to
+// help there and in fact itself triggers a native SIGSEGV crash in Toss
+// (reproduced both with and without the dl_iterate_phdr hook below enabled) -
+// one more real-world case of the "crashed is worse than detected" risk this
+// flag already defaults off for. A from-scratch instrumentation approach that
+// hooks every raw `svc` site found by scanning a module's executable memory
+// was prototyped and also discarded: it correctly found and read the right
+// syscalls, but *writing back* a sanitised buffer crashed the app too, via a
+// hook-address collision (two `svc` instructions 4 bytes apart, common in
+// this kind of densely packed, VM-dispatcher-style code, made one hook's
+// "return site" alias another's "entry site"). Properly fixing that needs a
+// disassembler-driven relocator, which is out of scope here - so Toss-style
+// raw-syscall detection stays unsolved, intentionally, rather than ship
+// something unstable for every other app this layer is meant to help.
 if (NATIVE_ANTI_FRIDA_DETECTION && globalThis.Java?.available) (function installAntiFridaDetection() {
     const LIBC = 'libc.so';
     const TOKENS = [
@@ -318,6 +338,34 @@ if (NATIVE_ANTI_FRIDA_DETECTION && globalThis.Java?.available) (function install
         const p = findModuleExport(null, 'ptrace');
         if (p) Interceptor.replace(p, new NativeCallback(
             () => 0, 'long', ['int', 'int', 'pointer', 'pointer']));
+    });
+
+    // dl_iterate_phdr() -> wrap the caller's own callback so our wrapper silently
+    // skips any loaded module whose name matches TOKENS before the real callback
+    // ever sees it. This is the dynamic linker's own, authoritative way to list every
+    // loaded ELF module - reading /proc/self/maps text (handled by read() below) is
+    // just one way apps query that same list; some instead call this directly
+    // (confirmed live against Toss/viva.republica.toss, which does both). Unlike
+    // every other hook here, this uses Interceptor.replace (not attach) because we
+    // need to substitute the *callback argument itself*, not just observe args/retval:
+    safe('dl_iterate_phdr', () => {
+        const p = findModuleExport(LIBC, 'dl_iterate_phdr');
+        if (!p) return;
+        const real = new NativeFunction(p, 'int', ['pointer', 'pointer']);
+        // struct dl_phdr_info { ElfW(Addr) dlpi_addr; const char *dlpi_name; ... } -
+        // dlpi_name is the second field, one pointer-width into the struct:
+        const NAME_OFFSET = Process.pointerSize;
+        Interceptor.replace(p, new NativeCallback((cb, data) => {
+            if (cb.isNull()) return real(cb, data);
+            const wrapped = new NativeCallback((info, size, d) => {
+                try {
+                    const namePtr = info.add(NAME_OFFSET).readPointer();
+                    if (!namePtr.isNull() && dirty(namePtr.readCString())) return 0; // skip, keep iterating
+                } catch (e) {}
+                return new NativeFunction(cb, 'int', ['pointer', 'pointer', 'pointer'])(info, size, d);
+            }, 'int', ['pointer', 'pointer', 'pointer']);
+            return real(wrapped, data);
+        }, 'int', ['pointer', 'pointer']));
     });
 
     // Track fds opened on sensitive /proc files, so read() can scrub them:
