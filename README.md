@@ -106,8 +106,8 @@ Two things give an Android interception setup away, and neither of them is Frida
 the **name** of the CA the device is asked to trust, and whether the cert store is
 a **mount**. On a Galaxy A51 5G (Android 13) an app with a commercial anti-tamper
 SDK showed its security popup ~4s into a capture while the trusted CA was named
-`HTTP Toolkit CA`, and never did in 2+ minutes of the same capture with the same
-key reissued under a neutral company-style name - same cert count, same chain.
+`HTTP Toolkit CA`, and never did in 2+ minutes of the same capture once the trust
+store held the same key under a neutral company-style name instead.
 
 The fork handles the name itself (see *Neutral local CA* above). Two tools cover
 the rest, on a device you own:

@@ -32,8 +32,11 @@ script, one variable:
 | C | tool CAs removed, one neutral CA (126 certs) | off | no popup for 35s+, feed normal |
 | D | the neutral CA, proxy signing with it | on | **no popup for ~2 minutes**, 379 flows captured (feed, search, item, map, short-form) |
 
-The file count and the chain shape were the same in C/D as in A: only the subject
-name changed. So the SDK is matching the CA *name*, not the mount.
+Between A and D nothing else moved: same device, same app build, same proxy port,
+same capture script, same mount state (none). The only difference in the trust
+store was the CA subject - two tool-named CAs replaced by one neutral one (so the
+count went 127 -> 126, i.e. not a like-for-like file count). That is what makes the
+SDK's trigger the *name* rather than the mount or the proxy.
 
 Two conclusions that shape everything here:
 
