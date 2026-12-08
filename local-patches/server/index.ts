@@ -34,6 +34,86 @@ import {
 import { clearWebExtensionConfig, updateWebExtensionConfig } from './webextension';
 import { HttpClient } from './client/http-client';
 
+// --- Local fork: neutral CA subject -----------------------------------------
+//
+// Upstream always generates its local CA with the subject 'HTTP Toolkit CA'.
+// That name is exactly what anti-MITM SDKs match on: on a Galaxy A51 5G
+// (Android 13, One UI) the target app raised its security popup ~4s after the
+// first intercepted request while the device trusted a 'HTTP Toolkit CA' cert,
+// and never did in 2+ minutes of the same capture once the same key was
+// reissued under a neutral subject - same cert count, same chain, only the name
+// changed. So what matters here is the *name*, and it should be configurable.
+//
+// Where the subject comes from, first match wins:
+//   1. $HTK_CA_SUBJECT - a JSON object of subject fields, e.g.
+//      '{"commonName":"Hanul Systems Root CA","organizationName":"Hanul Systems","countryName":"KR"}'
+//   2. <configPath>/ca-subject.json - the same JSON object
+//   3. the upstream default ('HTTP Toolkit CA')
+//
+// This only controls *generation*: an existing ca.pem is left alone, so
+// tools/httptoolkit_ca.py can still install a specific CA that a device already
+// trusts (reinstalling the CA on the device after every regeneration is the
+// alternative, and much more annoying).
+const DEFAULT_CA_SUBJECT: Record<string, string> = {
+    commonName: 'HTTP Toolkit CA',
+    organizationName: 'HTTP Toolkit CA'
+};
+
+const CA_SUBJECT_FILE_NAME = 'ca-subject.json';
+
+// Names of MITM tools themselves: a CA with one of these in its name is what
+// detection SDKs look for, so we say so loudly rather than silently producing a
+// CA that will be caught. See tools/README.md for the measurements.
+const KNOWN_TOOL_NAME_PATTERN = /httptoolkit|http\s*toolkit|mitmproxy|mitm|charles|fiddler|burp|proxyman|whistle|telerik/i;
+
+async function getConfiguredCASubject(configPath: string): Promise<Record<string, string>> {
+    const rawSubject = process.env['HTK_CA_SUBJECT'] ?? await readFile(
+        path.join(configPath, CA_SUBJECT_FILE_NAME),
+        'utf8'
+    ).catch(() => undefined);
+
+    if (!rawSubject || !rawSubject.trim()) return { ...DEFAULT_CA_SUBJECT };
+
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(rawSubject);
+    } catch (e) {
+        console.warn(
+            `Ignoring CA subject config (invalid JSON in $HTK_CA_SUBJECT / ${CA_SUBJECT_FILE_NAME}):`,
+            isErrorLike(e) ? e.message : e
+        );
+        return { ...DEFAULT_CA_SUBJECT };
+    }
+
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        console.warn('Ignoring CA subject config: expected a JSON object of subject fields');
+        return { ...DEFAULT_CA_SUBJECT };
+    }
+
+    const subject: Record<string, string> = { ...DEFAULT_CA_SUBJECT };
+    for (const [ key, value ] of Object.entries(parsed as Record<string, unknown>)) {
+        if (typeof value === 'string' && value.trim()) subject[key] = value.trim();
+        else console.warn(`Ignoring CA subject field '${key}': expected a non-empty string`);
+    }
+
+    const fullName = `${subject['commonName'] ?? ''} ${subject['organizationName'] ?? ''}`;
+    if (KNOWN_TOOL_NAME_PATTERN.test(fullName)) {
+        console.warn(
+            `CA subject '${fullName.trim()}' contains an interception tool name - ` +
+            'anti-MITM SDKs match on exactly this, so expect the device to detect it. ' +
+            'See tools/README.md.'
+        );
+    }
+
+    return subject;
+}
+
+// For logs: a CA subject is not a secret (it ships to every client that trusts
+// it), but the private key next to it obviously is.
+function describeCASubject(subject: Record<string, string>): string {
+    return subject['commonName'] ?? Object.values(subject)[0] ?? '(no common name)';
+}
+
 async function generateHTTPSConfig(configPath: string) {
     const keyPath = path.join(configPath, 'ca.key');
     const certPath = path.join(configPath, 'ca.pem');
@@ -47,12 +127,10 @@ async function generateHTTPSConfig(configPath: string) {
     ]).catch(async () => {
         // Cert doesn't exist, or is too close/past expiry. Generate a new one:
 
-        const newCertPair = await generateCACertificate({
-            subject: {
-                commonName: 'HTTP Toolkit CA',
-                organizationName: 'HTTP Toolkit CA'
-            }
-        });
+        const subject = await getConfiguredCASubject(configPath);
+        console.log(`Generating local CA with subject: ${describeCASubject(subject)}`);
+
+        const newCertPair = await generateCACertificate({ subject });
 
         return Promise.all([
             writeFile(certPath, newCertPair.cert).then(() => newCertPair.cert),

@@ -16,6 +16,7 @@ servers. Everything runs on your machine.
 | Usage metrics | Posthog (`events.httptoolkit.tech`) | Removed at build time (never compiled in) |
 | UI auto-update | Service worker, periodic update checks | Disabled |
 | Server self-update | oclif auto-update from GitHub releases | Disabled - the server only ever changes when you rebuild |
+| Local CA | Subject `HTTP Toolkit CA` | Neutral, configurable subject (`Config/ca-subject.json`, `$HTK_CA_SUBJECT`) - see [tools/README.md](tools/README.md) |
 
 What still works exactly as upstream: all interception (browsers, Android,
 iOS, Docker, terminals, Electron, JVM...), HTTP viewing/editing, mocking &
@@ -39,6 +40,11 @@ The build pipeline (`.github/workflows/build-local.yml`):
    - **Server**: `constants.ts` (allow local UI origins), `error-tracking.ts`
      (no Sentry), `api-ui-operation-bridge.ts` (treat every user as Pro),
      `index.ts` (never self-update).
+   - **Neutral local CA** (`index.ts`): the CA the proxy signs with is generated
+     with the subject from `Config/ca-subject.json` (or `$HTK_CA_SUBJECT`), and
+     the server warns if that subject contains an interception tool name.
+     Upstream hard-codes `HTTP Toolkit CA`, which is exactly what anti-MITM SDKs
+     match on - measurements in [tools/README.md](tools/README.md).
    - **Bundled Frida server** (`frida-integration.ts` +
      `server/overrides/frida-bin/`): instead of downloading stock `frida-server`
      from GitHub at interception time, this build ships **Florida** (an
@@ -93,6 +99,29 @@ The build pipeline (`.github/workflows/build-local.yml`):
 The desktop shell itself (`src/`) is changed to serve that bundled UI from a
 local HTTP server (`src/ui-server.ts`) instead of loading
 `app.httptoolkit.tech`, and its Sentry dependency is removed.
+
+## Stealth CA: what the device sees
+
+Two things give an Android interception setup away, and neither of them is Frida:
+the **name** of the CA the device is asked to trust, and whether the cert store is
+a **mount**. On a Galaxy A51 5G (Android 13) an app with a commercial anti-tamper
+SDK showed its security popup ~4s into a capture while the trusted CA was named
+`HTTP Toolkit CA`, and never did in 2+ minutes of the same capture with the same
+key reissued under a neutral company-style name - same cert count, same chain.
+
+The fork handles the name itself (see *Neutral local CA* above). Two tools cover
+the rest, on a device you own:
+
+- `tools/httptoolkit_ca.py` - generate a neutral CA, install it into the app's
+  `Config/ca.pem`/`ca.key` with verified backups, inspect or restore what is
+  there now.
+- `tools/android_system_ca.py` + `tools/no_mount_ca.sh` - write a CA into the
+  real `/system` cert store instead of mounting a tmpfs over it, after checking
+  the image is actually writable safely (ext4, no dm-verity, no dedup/shared
+  blocks, no APEX-managed cacerts), with an exit trap that always puts the
+  partition back to read-only.
+
+Guide, pre-check table, risks and tests: [tools/README.md](tools/README.md).
 
 ## Getting a build
 

@@ -11,3 +11,10 @@ ui-dist/
 ui-src/
 server-src/
 server-tarballs/
+
+# Python tooling (tools/)
+__pycache__/
+*.pyc
+
+# Generated local CAs (private keys - never commit)
+neutral-ca/
